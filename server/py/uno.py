@@ -1,121 +1,202 @@
-# -runcmd: cd ../.. & venv\Scripts\python server/py/uno.py
-# runcmd: cd ../.. & venv\Scripts\python benchmark/benchmark_uno.py python uno.Uno
-
-from server.py.game import Game, Player
-from typing import List, Optional
-from pydantic import BaseModel
 from enum import Enum
+from typing import List, Optional
 import random
 
 
-class Card(BaseModel):
-    color: Optional[str] = None   # color of the card (see LIST_COLOR)
-    number: Optional[int] = None  # number of the card (if not a symbol card)
-    symbol: Optional[str] = None  # special cards (see LIST_SYMBOL)
+class GamePhase(Enum):
+    """Game phases."""
+    SETUP = "SETUP"
+    PLAYING = "PLAYING"
+    FINISHED = "FINISHED"
 
 
-class Action(BaseModel):
-    card: Optional[Card] = None  # the card to play
-    color: Optional[str] = None  # the chosen color to play (for wild cards)
-    draw: Optional[int] = None   # the number of cards to draw for the next player
-    uno: bool = False            # true to announce "UNO" with the second last card
+class Card:
+    """Represents a single Uno card."""
+    def __init__(self, color: str, number: Optional[int] = None, symbol: Optional[str] = None):
+        self.color = color
+        self.number = number
+        self.symbol = symbol
+
+    def __repr__(self):
+        return f"Card(color={self.color}, number={self.number}, symbol={self.symbol})"
+
+    def __eq__(self, other):
+        return (
+            self.color == other.color and
+            self.number == other.number and
+            self.symbol == other.symbol
+        )
+
+    def __hash__(self):
+        return hash((self.color, self.number, self.symbol))
 
 
-class PlayerState(BaseModel):
-    name: Optional[str] = None  # name of player
-    list_card: List[Card] = []  # list of cards
+class Action:
+    """Represents an action a player can take."""
+    def __init__(self, card: Optional[Card], color: Optional[str] = None, draw: Optional[int] = None, uno: bool = False):
+        self.card = card
+        self.color = color
+        self.draw = draw
+        self.uno = uno
+
+    def __repr__(self):
+        return f"Action(card={self.card}, color={self.color}, draw={self.draw}, uno={self.uno})"
+
+    def __eq__(self, other):
+        return (
+            self.card == other.card and
+            self.color == other.color and
+            self.draw == other.draw and
+            self.uno == other.uno
+        )
 
 
-class GamePhase(str, Enum):
-    SETUP = 'setup'            # before the game has started
-    RUNNING = 'running'        # while the game is running
-    FINISHED = 'finished'      # when the game is finished
+class PlayerState:
+    """Represents the state of a player."""
+    def __init__(self, name: str):
+        self.name = name
+        self.list_card: List[Card] = []
+
+    def __repr__(self):
+        return f"PlayerState(name={self.name}, list_card={self.list_card})"
 
 
-class GameState(BaseModel):
-    # numbers of cards for each player to start with
-    CNT_HAND_CARDS: int = 7
-    # any = for wild cards
-    LIST_COLOR: List[str] = ['red', 'green', 'yellow', 'blue', 'any']
-    # draw2 = draw two cards, wild = chose color, wilddraw4 = chose color and draw 4
-    LIST_SYMBOL: List[str] = ['skip', 'reverse', 'draw2', 'wild', 'wilddraw4']
-    LIST_CARD: List[Card] = [
-        Card(color='red', number=0), Card(color='green', number=0), Card(color='yellow', number=0), Card(color='blue', number=0),
-        Card(color='red', number=1), Card(color='green', number=1), Card(color='yellow', number=1), Card(color='blue', number=1),
-        Card(color='red', number=2), Card(color='green', number=2), Card(color='yellow', number=2), Card(color='blue', number=2),
-        Card(color='red', number=3), Card(color='green', number=3), Card(color='yellow', number=3), Card(color='blue', number=3),
-        Card(color='red', number=4), Card(color='green', number=4), Card(color='yellow', number=4), Card(color='blue', number=4),
-        Card(color='red', number=5), Card(color='green', number=5), Card(color='yellow', number=5), Card(color='blue', number=5),
-        Card(color='red', number=6), Card(color='green', number=6), Card(color='yellow', number=6), Card(color='blue', number=6),
-        Card(color='red', number=7), Card(color='green', number=7), Card(color='yellow', number=7), Card(color='blue', number=7),
-        Card(color='red', number=8), Card(color='green', number=8), Card(color='yellow', number=8), Card(color='blue', number=8),
-        Card(color='red', number=9), Card(color='green', number=9), Card(color='yellow', number=9), Card(color='blue', number=9),
-        # skip next player
-        Card(color='red', symbol='skip'), Card(color='green', symbol='skip'), Card(color='yellow', symbol='skip'), Card(color='blue', symbol='skip'),
-        # revers playing direction
-        Card(color='red', symbol='reverse'), Card(color='green', symbol='reverse'), Card(color='yellow', symbol='reverse'), Card(color='blue', symbol='reverse'),
-        # next player must draw 2 cards
-        Card(color='red', symbol='draw2'), Card(color='green', symbol='draw2'), Card(color='yellow', symbol='draw2'), Card(color='blue', symbol='draw2'),
-        # current player choses color for next player to play
-        Card(color='any', symbol='wild'), Card(color='any', symbol='wild'),
-        # current player choses color for next player to play and next player must draw 4 cards
-        Card(color='any', symbol='wilddraw4'), Card(color='any', symbol='wilddraw4'),
-    ]
+class GameState:
+    """Represents the overall game state."""
+    CNT_HAND_CARDS = 7  # Number of cards in a player's initial hand
 
-    list_card_draw: Optional[List[Card]]     # list of cards to draw
-    list_card_discard: Optional[List[Card]]  # list of cards discarded
-    list_player: List[PlayerState]           # list of player-states
-    phase: GamePhase                         # the current game-phase ("setup"|"running"|"finished")
-    cnt_player: int                          # number of players N (to be set in the phase "setup")
-    idx_player_active: Optional[int]         # the index (0 to N-1) of active player
-    direction: int                           # direction of the game, +1 to the left, -1 to right
-    color: str                               # active color (last card played or the chosen color after a wild cards)
-    cnt_to_draw: int                         # accumulated number of cards to draw for the next player
-    has_drawn: bool                          # flag to indicate if the last player has alreay drawn cards or not
+    def __init__(self, cnt_player: int, list_card_draw: Optional[List[Card]] = None, idx_player_active: int = 0, list_card_discard: Optional[List[Card]] = None, color: Optional[str] = None):
+        self.cnt_player = cnt_player
+        self.idx_player_active = idx_player_active
+        self.direction = 1
+        self.phase = GamePhase.SETUP
+        self.list_card_draw: List[Card] = list_card_draw if list_card_draw else []
+        self.list_card_discard: List[Card] = list_card_discard if list_card_discard else []
+        self.list_player: List[PlayerState] = [PlayerState(name=f"Player {i+1}") for i in range(cnt_player)]
+        self.cnt_to_draw = 0
+        self.color = color
+
+    def __repr__(self):
+        return (
+            f"GameState(cnt_player={self.cnt_player}, idx_player_active={self.idx_player_active}, "
+            f"direction={self.direction}, phase={self.phase}, list_card_draw={self.list_card_draw}, "
+            f"list_card_discard={self.list_card_discard}, list_player={self.list_player}, color={self.color})"
+        )
 
 
-class Uno(Game):
+class UnoGameServer:
+    """The main game server that handles Uno game logic."""
+    def __init__(self):
+        self.state: Optional[GameState] = None
 
-    def __init__(self) -> None:
-        """ Important: Game initialization also requires a set_state call to set the number of players """
-        pass
+    def reset(self):
+        """Resets the game state."""
+        self.state = None
 
-    def set_state(self, state: GameState) -> None:
-        """ Set the game to a given state """
-        pass
+    def set_state(self, state: GameState):
+        """Sets the game state."""
+        self.state = state
+        self.state.phase = GamePhase.PLAYING
+        if len(self.state.list_card_discard) == 0:
+            self.state.list_card_discard.append(self.state.list_card_draw.pop())
+
+        # Handle initial card effects
+        top_card = self.state.list_card_discard[-1]
+        if top_card.symbol == "draw2":
+            self.state.cnt_to_draw += 2
+        elif top_card.symbol == "reverse" and self.state.cnt_player > 2:
+            self.state.direction *= -1
+        elif top_card.symbol == "skip":
+            self._next_player()
 
     def get_state(self) -> GameState:
-        """ Get the complete, unmasked game state """
-        pass
-
-    def print_state(self) -> None:
-        """ Print the current game state """
-        pass
+        """Gets the current game state."""
+        return self.state
 
     def get_list_action(self) -> List[Action]:
-        """ Get a list of possible actions for the active player """
-        pass
+        """Determines the possible actions for the active player."""
+        if not self.state:
+            return []
 
-    def apply_action(self, action: Action) -> None:
-        """ Apply the given action to the game """
-        pass
+        active_player = self.state.list_player[self.state.idx_player_active]
+        discard_top = self.state.list_card_discard[-1] if self.state.list_card_discard else None
 
-    def get_player_view(self, idx_player: int) -> GameState:
-        """ Get the masked state for the active player (e.g. the oppontent's cards are face down)"""
-        pass
+        actions = []
+
+        for card in active_player.list_card:
+            if (
+                card.color == discard_top.color or
+                card.number == discard_top.number or
+                card.symbol == discard_top.symbol or
+                card.color == "any"
+            ):
+                actions.append(Action(card=card, color=card.color))
+
+        if len(active_player.list_card) == 2:
+            for action in actions:
+                action.uno = True
+
+        actions.append(Action(card=None, draw=1))
+
+        return actions
+
+    def apply_action(self, action: Action):
+        """Applies an action to the game state."""
+        if not self.state:
+            return
+
+        active_player = self.state.list_player[self.state.idx_player_active]
+
+        if action.card:
+            active_player.list_card.remove(action.card)
+            self.state.list_card_discard.append(action.card)
+
+            if len(active_player.list_card) == 0:
+                self.state.phase = GamePhase.FINISHED
+                return
+
+            if action.card.symbol == "draw2":
+                self.state.cnt_to_draw += 2
+            elif action.card.symbol == "reverse" and self.state.cnt_player > 2:
+                self.state.direction *= -1
+            elif action.card.symbol == "skip":
+                self._next_player()
+            elif action.card.symbol == "wilddraw4":
+                self.state.cnt_to_draw += 4
+
+        elif action.draw:
+            for _ in range(self.state.cnt_to_draw or action.draw):
+                if self.state.list_card_draw:
+                    active_player.list_card.append(self.state.list_card_draw.pop())
+                else:
+                    self._reshuffle_discard_into_draw()
+            self.state.cnt_to_draw = 0
+
+        self._next_player()
+
+    def _next_player(self):
+        """Advances to the next player."""
+        if self.state.phase == GamePhase.FINISHED:
+            return
+
+        self.state.idx_player_active = (
+            self.state.idx_player_active + self.state.direction
+        ) % self.state.cnt_player
+
+    def _reshuffle_discard_into_draw(self):
+        """Reshuffles discard pile into draw pile when the draw pile is empty."""
+        self.state.list_card_draw = self.state.list_card_discard[:-1]
+        self.state.list_card_discard = [self.state.list_card_discard[-1]]
+        random.shuffle(self.state.list_card_draw)
 
 
-class RandomPlayer(Player):
+if __name__ == "__main__":
+    game_server = UnoGameServer()
 
-    def select_action(self, state: GameState, actions: List[Action]) -> Optional[Action]:
-        """ Given masked game state and possible actions, select the next action """
-        if len(actions) > 0:
-            return random.choice(actions)
-        return None
+    # Example of setting up a game state
+    state = GameState(cnt_player=2)
+    game_server.set_state(state)
 
+    print("Initial Game State:")
+    print(game_server.get_state())
 
-if __name__ == '__main__':
-
-    uno = Uno()
-    state = GameState(cnt_player=3)
-    uno.set_state(state)

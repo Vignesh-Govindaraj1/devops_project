@@ -1366,6 +1366,76 @@ class TestDogBenchmark:
             {'card': Card(suit='♠', rank='7'), 'list_steps': [1, 2, 3, 4, 5, 6, 7]},
         ]
         self.send_home_test(pos_from=0, list_test=list_test)
+    def test_card_exchange_at_beginning_of_round_1(self):
+        """Test 044: Test card exchange actions at beginning of round [1 point]"""
+
+        self.game_server.reset()
+        state = self.game_server.get_state()
+
+        idx_player_active = 0
+        state.cnt_round = 0
+        state.idx_player_started = idx_player_active
+        state.idx_player_active = idx_player_active
+        self.game_server.set_state(state)
+        str_state = str(state)
+
+        list_action_found = self.game_server.get_list_action()
+        list_action_expected = []
+
+        player = state.list_player[idx_player_active]
+        for card in player.list_card:
+            action = Action(card=card, pos_from=-1, pos_to=-1)
+            if action not in list_action_expected:
+                list_action_expected.append(action)
+
+        hint = str_state
+        hint += 'Error: "get_list_action" result is wrong'
+        hint += f'\nExpected:'
+        hint += f'\n{self.get_list_action_as_str(self.get_sorted_list_action(list_action_expected))}'
+        hint += f'\nFound:'
+        hint += f'\n{self.get_list_action_as_str(self.get_sorted_list_action(list_action_found))}'
+        assert self.get_sorted_list_action(list_action_found) == self.get_sorted_list_action(list_action_expected), hint
+
+    def test_card_exchange_at_beginning_of_round_2(self):
+        """Test 045: Test card exchange result at beginning of round [1 point]"""
+
+        self.game_server.reset()
+        state = self.game_server.get_state()
+
+        idx_player_active = 0
+        state.cnt_round = 0
+        state.idx_player_started = idx_player_active
+        state.idx_player_active = idx_player_active
+        self.game_server.set_state(state)
+        str_states = str(state)
+
+        list_card = []
+        for player in state.list_player:
+            card = player.list_card[0]  # first card
+            list_card.append(card)
+            action = Action(card=card, pos_from=-1, pos_to=-1)
+            self.game_server.apply_action(action)
+            str_states += f'Action: {action}\n'
+
+        self.game_server.set_state(state)
+        str_states += str(state)
+
+        is_okay = True
+        for idx_player in range(self.CNT_PLAYERS):
+            idx_player_partner = (idx_player + 2) % self.CNT_PLAYERS
+            player = state.list_player[idx_player_partner]
+            card = list_card[idx_player]
+
+            is_okay = is_okay and card in player.list_card
+
+        hint = str_states
+        hint += 'Error: Card exchange had wrong result.'
+
+        assert is_okay, hint
+    
+    
+    
+    
     # helper functions our code needs to run
         
     def get_idx_marble(self, player: PlayerState, pos: int) -> int:
