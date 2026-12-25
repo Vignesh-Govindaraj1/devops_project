@@ -3,6 +3,8 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
+from pathlib import Path
+
 import json
 import asyncio
 
@@ -14,21 +16,28 @@ import random
 
 app = FastAPI()
 
-app.mount("/inc/static", StaticFiles(directory="server/inc/static"), name="static")
+SERVER_DIR = Path(__file__).resolve().parents[1]
+app.mount("/inc/static", StaticFiles(directory=SERVER_DIR / "inc" / "static"), name="static")
 
-templates = Jinja2Templates(directory="server/inc/templates")
+templates = Jinja2Templates(directory=SERVER_DIR / "inc" / "templates")
+
+
+@app.get("/healthz")
+async def health():
+    """Process liveness only; does not assert game or WebSocket readiness."""
+    return {"status": "ok"}
 
 
 @app.get("/", response_class=HTMLResponse)
 async def get(request: Request):
-    return templates.TemplateResponse("index.html", {"request": request})
+    return templates.TemplateResponse(request=request, name="index.html")
 
 
 # ----- Hangman -----
 
 @app.get("/hangman/singleplayer/local/", response_class=HTMLResponse)
 async def hangman_singleplayer(request: Request):
-    return templates.TemplateResponse("game/hangman/singleplayer_local.html", {"request": request})
+    return templates.TemplateResponse(request=request, name="game/hangman/singleplayer_local.html")
 
 @app.websocket("/hangman/singleplayer/ws")
 async def hangman_singleplayer_ws(websocket: WebSocket):
@@ -91,7 +100,7 @@ async def hangman_singleplayer_ws(websocket: WebSocket):
 
 @app.get("/battleship/simulation/", response_class=HTMLResponse)
 async def battleship_simulation(request: Request):
-    return templates.TemplateResponse("game/battleship/simulation.html", {"request": request})
+    return templates.TemplateResponse(request=request, name="game/battleship/simulation.html")
 
 
 @app.websocket("/battleship/simulation/ws")
@@ -134,7 +143,7 @@ async def battleship_simulation_ws(websocket: WebSocket):
 
 @app.get("/battleship/singleplayer", response_class=HTMLResponse)
 async def battleship_singleplayer(request: Request):
-    return templates.TemplateResponse("game/battleship/singleplayer.html", {"request": request})
+    return templates.TemplateResponse(request=request, name="game/battleship/singleplayer.html")
 
 
 @app.websocket("/battleship/singleplayer/ws")
@@ -206,7 +215,7 @@ async def battleship_singleplayer_ws(websocket: WebSocket):
 
 @app.get("/uno/simulation/", response_class=HTMLResponse)
 async def uno_simulation(request: Request):
-    return templates.TemplateResponse("game/uno/simulation.html", {"request": request})
+    return templates.TemplateResponse(request=request, name="game/uno/simulation.html")
 
 
 @app.websocket("/uno/simulation/ws")
@@ -223,7 +232,7 @@ async def uno_simulation_ws(websocket: WebSocket):
 
 @app.get("/uno/singleplayer", response_class=HTMLResponse)
 async def uno_singleplayer(request: Request):
-    return templates.TemplateResponse("game/uno/singleplayer.html", {"request": request})
+    return templates.TemplateResponse(request=request, name="game/uno/singleplayer.html")
 
 
 @app.websocket("/uno/singleplayer/ws")
@@ -254,7 +263,7 @@ async def uno_random_player_ws(websocket: WebSocket):
 
 @app.get("/dog/simulation/", response_class=HTMLResponse)
 async def dog_simulation(request: Request):
-    return templates.TemplateResponse("game/dog/simulation.html", {"request": request})
+    return templates.TemplateResponse(request=request, name="game/dog/simulation.html")
 
 
 @app.websocket("/dog/simulation/ws")
@@ -295,7 +304,7 @@ async def dog_simulation_ws(websocket: WebSocket):
 
 @app.get("/dog/singleplayer", response_class=HTMLResponse)
 async def dog_singleplayer(request: Request):
-    return templates.TemplateResponse("game/dog/singleplayer.html", {"request": request})
+    return templates.TemplateResponse(request=request, name="game/dog/singleplayer.html")
 
 
 @app.websocket("/dog/singleplayer/ws")
